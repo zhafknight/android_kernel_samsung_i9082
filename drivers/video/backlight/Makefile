@@ -13,6 +13,8 @@ obj-$(CONFIG_LCD_TDO24M)	   += tdo24m.o
 obj-$(CONFIG_LCD_TOSA)		   += tosa_lcd.o
 obj-$(CONFIG_LCD_S6E63M0)	+= s6e63m0.o
 obj-$(CONFIG_LCD_LD9040)	+= ld9040.o smart_dimming_ld9042.o
+obj-$(CONFIG_LCD_LD9040)	+= ld9040.o
+obj-$(CONFIG_LCD_AMS369FG06)	+= ams369fg06.o
 
 obj-$(CONFIG_BACKLIGHT_CLASS_DEVICE) += backlight.o
 obj-$(CONFIG_BACKLIGHT_ATMEL_PWM)    += atmel-pwm-bl.o
@@ -40,3 +42,5 @@ obj-$(CONFIG_BACKLIGHT_PCF50633)	+= pcf50633-backlight.o
 obj-$(CONFIG_BACKLIGHT_KTD3102) += ktd_bl.o
 obj-$(CONFIG_BACKLIGHT_KTD3103) += ktd3103_bl.o
 obj-$(CONFIG_TOUCHKEY_BACKLIGHT)	+= bcm_touchkey_led.o
+obj-$(CONFIG_BACKLIGHT_AAT2870) += aat2870_bl.o
+

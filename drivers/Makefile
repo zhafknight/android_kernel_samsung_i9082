@@ -134,3 +134,8 @@ obj-$(CONFIG_SAMSUNG_MHL)       += accessory/
 ifeq (1, $(shell if [ -d $(srctree)/drivers/exfat ] ; then echo 1 ; fi))
 obj-y                           += exfat/
 endif
+obj-$(CONFIG_NFC)		+= nfc/
+obj-$(CONFIG_IOMMU_SUPPORT)	+= iommu/
+
+# Virtualization drivers
+obj-$(CONFIG_VIRT_DRIVERS)	+= virt/

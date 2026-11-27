@@ -127,6 +127,8 @@ source "drivers/uio/Kconfig"
 
 source "drivers/vlynq/Kconfig"
 
+source "drivers/virtio/Kconfig"
+
 source "drivers/xen/Kconfig"
 
 source "drivers/staging/Kconfig"
@@ -142,5 +144,8 @@ source "drivers/clocksource/Kconfig"
 source "drivers/accessory/Kconfig"
 
 source "drivers/motor/Kconfig"
+source "drivers/iommu/Kconfig"
+
+source "drivers/virt/Kconfig"
 
 endmenu
