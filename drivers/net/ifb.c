@@ -33,7 +33,6 @@
 #include <linux/etherdevice.h>
 #include <linux/init.h>
 #include <linux/moduleparam.h>
-#include <linux/sched.h>
 #include <net/pkt_sched.h>
 #include <net/net_namespace.h>
 
@@ -146,7 +145,7 @@ static void ifb_setup(struct net_device *dev)
 
 	dev->flags |= IFF_NOARP;
 	dev->flags &= ~IFF_MULTICAST;
-	dev->priv_flags &= ~(IFF_XMIT_DST_RELEASE | IFF_TX_SKB_SHARING);
+	dev->priv_flags &= ~IFF_XMIT_DST_RELEASE;
 	random_ether_addr(dev->dev_addr);
 }
 
@@ -252,17 +251,11 @@ static int __init ifb_init_module(void)
 
 	rtnl_lock();
 	err = __rtnl_link_register(&ifb_link_ops);
-	if (err < 0)
-		goto out;
 
-	for (i = 0; i < numifbs && !err; i++) {
+	for (i = 0; i < numifbs && !err; i++)
 		err = ifb_init_one(i);
-		cond_resched();
-	}
 	if (err)
 		__rtnl_link_unregister(&ifb_link_ops);
-
-out:
 	rtnl_unlock();
 
 	return err;
