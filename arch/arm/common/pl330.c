@@ -144,15 +144,9 @@
 
 #define	PART		0x330
 #define DESIGNER	0x41
+#define REVISION	0x0
 #define INTEG_CFG	0x0
 #define PERIPH_ID_VAL	((PART << 0) | (DESIGNER << 12))
-#define PERIPH_ID_MASK	(0x000FFFFF)
-
-#define PERIPH_REV_SHIFT	20
-#define PERIPH_REV_MASK		0xF
-#define PERIPH_REV_R0P0		0
-#define PERIPH_REV_R1P0		1
-#define PERIPH_REV_R1P1		2
 
 #define PCELL_ID_VAL	0xb105f00d
 
@@ -225,19 +219,7 @@
  * For typical scenario, at 1word/burst, 10MB and 20MB xfers per req
  * should be enough for P<->M and M<->M respectively.
  */
-/*#define MCODE_BUFF_PER_REQ	256*/
-#define MCODE_BUFF_PER_REQ		512
-
-/*
- * Mark a _pl330_req as free.
- * We do it by writing DMAEND as the first instruction
- * because no valid request is going to have DMAEND as
- * its first instruction to execute.
- */
-#define MARK_FREE(req)	do { \
-				_emit_END(0, (req)->mc_cpu); \
-				(req)->mc_len = 0; \
-			} while (0)
+#define MCODE_BUFF_PER_REQ	256
 
 /* If the _pl330_req is available to the client */
 #define IS_FREE(req)	(*((u8 *)((req)->mc_cpu)) == CMD_DMAEND)
@@ -308,8 +290,10 @@ struct pl330_thread {
 	struct pl330_dmac *dmac;
 	/* Only two at a time */
 	struct _pl330_req req[2];
-	/* Index of the last submitted request */
+	/* Index of the last enqueued request */
 	unsigned lstenq;
+	/* Index of the last submitted request or -1 if the DMA is stopped */
+	int req_running;
 };
 
 enum pl330_dmac_state {
@@ -374,14 +358,9 @@ static inline bool is_manager(struct pl330_thread *thrd)
 /* If manager of the thread is in Non-Secure mode */
 static inline bool _manager_ns(struct pl330_thread *thrd)
 {
-/* BRCM: No manager thread, security based on APB interface */
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 	struct pl330_dmac *pl330 = thrd->dmac;
 
 	return (pl330->pinfo->pcfg.mode & DMAC_MODE_NS) ? true : false;
-#else
-	return true;
-#endif
 }
 
 static inline u32 get_id(struct pl330_info *pi, u32 off)
@@ -395,12 +374,6 @@ static inline u32 get_id(struct pl330_info *pi, u32 off)
 	id |= (readb(regs + off + 0xc) << 24);
 
 	return id;
-}
-
-/* Return PL330 revision ID info */
-static inline u32 get_revision_id(u32 periph_id)
-{
-	return ((periph_id >> PERIPH_REV_SHIFT) & PERIPH_REV_MASK);
 }
 
 static inline u32 _emit_ADDH(unsigned dry_run, u8 buf[],
@@ -796,10 +769,24 @@ static inline void _execute_DBGINSN(struct pl330_thread *thrd,
 	writel(0, regs + DBGCMD);
 }
 
+/*
+ * Mark a _pl330_req as free.
+ * We do it by writing DMAEND as the first instruction
+ * because no valid request is going to have DMAEND as
+ * its first instruction to execute.
+ */
+static void mark_free(struct pl330_thread *thrd, int idx)
+{
+	struct _pl330_req *req = &thrd->req[idx];
+
+	_emit_END(0, req->mc_cpu);
+	req->mc_len = 0;
+
+	thrd->req_running = -1;
+}
+
 static inline u32 _state(struct pl330_thread *thrd)
 {
-/* BRCM: Cant determine the state machine in open mode!!!*/
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 	void __iomem *regs = thrd->dmac->pinfo->base;
 	u32 val;
 
@@ -854,45 +841,11 @@ static inline u32 _state(struct pl330_thread *thrd)
 	default:
 		return PL330_STATE_INVALID;
 	}
-#else
-	return PL330_STATE_STOPPED;
-#endif
-}
-
-/* If the request 'req' of thread 'thrd' is currently active */
-static inline bool _req_active(struct pl330_thread *thrd,
-		struct _pl330_req *req)
-{
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
-	void __iomem *regs = thrd->dmac->pinfo->base;
-	u32 buf = req->mc_bus, pc = readl(regs + CPC(thrd->id));
-
-	if (IS_FREE(req))
-		return false;
-
-	return (pc >= buf && pc <= buf + req->mc_len) ? true : false;
-#else
-	return true;
-#endif
-}
-
-/* Returns 0 if the thread is inactive, ID of active req + 1 otherwise */
-static inline unsigned _thrd_active(struct pl330_thread *thrd)
-{
-	if (_req_active(thrd, &thrd->req[0]))
-		return 1; /* First req active */
-
-	if (_req_active(thrd, &thrd->req[1]))
-		return 2; /* Second req active */
-
-	return 0;
 }
 
 static void _stop(struct pl330_thread *thrd)
 {
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 	void __iomem *regs = thrd->dmac->pinfo->base;
-#endif
 	u8 insn[6] = {0, 0, 0, 0, 0, 0};
 
 	if (_state(thrd) == PL330_STATE_FAULT_COMPLETING)
@@ -907,10 +860,7 @@ static void _stop(struct pl330_thread *thrd)
 	_emit_KILL(0, insn);
 
 	/* Stop generating interrupts for SEV */
-	 /* BRCM: non-secure mode, INTEN is set once in ABI */
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 	writel(readl(regs + INTEN) & ~(1 << thrd->ev), regs + INTEN);
-#endif
 
 	_execute_DBGINSN(thrd, insn, is_manager(thrd));
 }
@@ -918,25 +868,28 @@ static void _stop(struct pl330_thread *thrd)
 /* Start doing req 'idx' of thread 'thrd' */
 static bool _trigger(struct pl330_thread *thrd)
 {
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 	void __iomem *regs = thrd->dmac->pinfo->base;
-#endif
 	struct _pl330_req *req;
 	struct pl330_req *r;
 	struct _arg_GO go;
 	unsigned ns;
 	u8 insn[6] = {0, 0, 0, 0, 0, 0};
+	int idx;
 
 	/* Return if already ACTIVE */
 	if (_state(thrd) != PL330_STATE_STOPPED)
 		return true;
 
-	if (!IS_FREE(&thrd->req[1 - thrd->lstenq]))
-		req = &thrd->req[1 - thrd->lstenq];
-	else if (!IS_FREE(&thrd->req[thrd->lstenq]))
-		req = &thrd->req[thrd->lstenq];
-	else
-		req = NULL;
+	idx = 1 - thrd->lstenq;
+	if (!IS_FREE(&thrd->req[idx]))
+		req = &thrd->req[idx];
+	else {
+		idx = thrd->lstenq;
+		if (!IS_FREE(&thrd->req[idx]))
+			req = &thrd->req[idx];
+		else
+			req = NULL;
+	}
 
 	/* Return if no request */
 	if (!req || !req->r)
@@ -946,14 +899,10 @@ static bool _trigger(struct pl330_thread *thrd)
 
 	if (r->cfg)
 		ns = r->cfg->nonsecure ? 1 : 0;
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 	else if (readl(regs + CS(thrd->id)) & CS_CNS)
 		ns = 1;
 	else
 		ns = 0;
-#else
-		ns = 1;
-#endif
 
 	/* See 'Abort Sources' point-4 at Page 2-25 */
 	if (_manager_ns(thrd) && !ns)
@@ -966,13 +915,12 @@ static bool _trigger(struct pl330_thread *thrd)
 	_emit_GO(0, insn, &go);
 
 	/* Set to generate interrupts for SEV */
-	 /* BRCM: non-secure mode, INTEN is set once in ABI */
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 	writel(readl(regs + INTEN) | (1 << thrd->ev), regs + INTEN);
-#endif
 
 	/* Only manager can execute GO */
 	_execute_DBGINSN(thrd, insn, true);
+
+	thrd->req_running = idx;
 
 	return true;
 }
@@ -1014,25 +962,14 @@ static inline int _ldst_memtomem(unsigned dry_run, u8 buf[],
 		const struct _xfer_spec *pxs, int cyc)
 {
 	int off = 0;
-	struct pl330_config *pcfg = pxs->r->cfg->pcfg;
 
-	/*
-	 * PL330 rev r0p0 needs needs memory barrier instructions
-	 * This workaround is not nedded for DMAC rev >= r1p0
-	 */
-	if (get_revision_id(pcfg->periph_id) >= PERIPH_REV_R1P0) {
-		while (cyc--) {
-			off += _emit_LD(dry_run, &buf[off], ALWAYS);
-			off += _emit_ST(dry_run, &buf[off], ALWAYS);
-		}
-	} else {
-		while (cyc--) {
-			off += _emit_LD(dry_run, &buf[off], ALWAYS);
-			off += _emit_RMB(dry_run, &buf[off]);
-			off += _emit_ST(dry_run, &buf[off], ALWAYS);
-			off += _emit_WMB(dry_run, &buf[off]);
-		}
+	while (cyc--) {
+		off += _emit_LD(dry_run, &buf[off], ALWAYS);
+		off += _emit_RMB(dry_run, &buf[off]);
+		off += _emit_ST(dry_run, &buf[off], ALWAYS);
+		off += _emit_WMB(dry_run, &buf[off]);
 	}
+
 	return off;
 }
 
@@ -1040,22 +977,10 @@ static inline int _ldst_devtomem(unsigned dry_run, u8 buf[],
 		const struct _xfer_spec *pxs, int cyc)
 {
 	int off = 0;
-	enum pl330_cond c = SINGLE;
-	struct pl330_config *pcfg = pxs->r->cfg->pcfg;
 
-	if (pxs->r->cfg->brst_size)
-		c = BURST;
-
-	/*
-	 * PL330 rev r0p0 needs needs memory barrier instructions(ERRATA 716336)
-	 * This workaround is not nedded for DMAC rev >= r1p0
-	 */
 	while (cyc--) {
-		off += _emit_WFP(dry_run, &buf[off], c, pxs->r->peri);
-		off += _emit_LDP(dry_run, &buf[off], c, pxs->r->peri);
-		if (get_revision_id(pcfg->periph_id) < PERIPH_REV_R1P0) {
-			off += _emit_RMB(dry_run, &buf[off]);
-		}
+		off += _emit_WFP(dry_run, &buf[off], SINGLE, pxs->r->peri);
+		off += _emit_LDP(dry_run, &buf[off], SINGLE, pxs->r->peri);
 		off += _emit_ST(dry_run, &buf[off], ALWAYS);
 		off += _emit_FLUSHP(dry_run, &buf[off], pxs->r->peri);
 	}
@@ -1067,23 +992,11 @@ static inline int _ldst_memtodev(unsigned dry_run, u8 buf[],
 		const struct _xfer_spec *pxs, int cyc)
 {
 	int off = 0;
-	enum pl330_cond c = SINGLE;
-	struct pl330_config *pcfg = pxs->r->cfg->pcfg;
 
-	if (pxs->r->cfg->brst_size)
-		c = BURST;
-
-	/*
-	 * PL330 rev r0p0 needs needs memory barrier instructions(ERRATA 716336)
-	 * This workaround is not nedded for DMAC rev >= r1p0
-	 */
 	while (cyc--) {
-		off += _emit_WFP(dry_run, &buf[off], c, pxs->r->peri);
+		off += _emit_WFP(dry_run, &buf[off], SINGLE, pxs->r->peri);
 		off += _emit_LD(dry_run, &buf[off], ALWAYS);
-		if (get_revision_id(pcfg->periph_id) < PERIPH_REV_R1P0) {
-			off += _emit_RMB(dry_run, &buf[off]);
-		}
-		off += _emit_STP(dry_run, &buf[off], c, pxs->r->peri);
+		off += _emit_STP(dry_run, &buf[off], SINGLE, pxs->r->peri);
 		off += _emit_FLUSHP(dry_run, &buf[off], pxs->r->peri);
 	}
 
@@ -1287,8 +1200,8 @@ static inline u32 _prepare_ccr(const struct pl330_reqcfg *rqc)
 	ccr |= (rqc->brst_size << CC_SRCBRSTSIZE_SHFT);
 	ccr |= (rqc->brst_size << CC_DSTBRSTSIZE_SHFT);
 
-	ccr |= (rqc->dcctl << CC_SRCCCTRL_SHFT);
-	ccr |= (rqc->scctl << CC_DSTCCTRL_SHFT);
+	ccr |= (rqc->scctl << CC_SRCCCTRL_SHFT);
+	ccr |= (rqc->dcctl << CC_DSTCCTRL_SHFT);
 
 	ccr |= (rqc->swap << CC_SWAP_SHFT);
 
@@ -1356,8 +1269,6 @@ int pl330_submit_req(void *ch_id, struct pl330_req *r)
 		ret = -EAGAIN;
 		goto xfer_exit;
 	}
-
-	r->cfg->pcfg = &pi->pcfg;
 
 	/* Prefer Secure Channel */
 	if (!_manager_ns(thrd))
@@ -1460,8 +1371,8 @@ static void pl330_dotask(unsigned long data)
 
 			thrd->req[0].r = NULL;
 			thrd->req[1].r = NULL;
-			MARK_FREE(&thrd->req[0]);
-			MARK_FREE(&thrd->req[1]);
+			mark_free(thrd, 0);
+			mark_free(thrd, 1);
 
 			/* Clear the reset flag */
 			pl330->dmac_tbd.reset_chan &= ~(1 << i);
@@ -1514,8 +1425,6 @@ int pl330_update(const struct pl330_info *pi)
 	}
 
 	/* Check which event happened i.e, thread notified */
-	/*BRCM: ES reg is Secure APB only*/
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 	val = readl(regs + ES);
 	if (pi->pcfg.num_events < 32
 			&& val & ~((1 << pi->pcfg.num_events) - 1)) {
@@ -1524,40 +1433,29 @@ int pl330_update(const struct pl330_info *pi)
 		ret = 1;
 		goto updt_exit;
 	}
-#else
-	/* Read INTSTATUS to check channel interrupts */
-	val = readl(regs + INTSTATUS);
-#endif
 
 	for (ev = 0; ev < pi->pcfg.num_events; ev++) {
 		if (val & (1 << ev)) { /* Event occurred */
 			struct pl330_thread *thrd;
-			int active;
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 			u32 inten = readl(regs + INTEN);
+			int active;
 
 			/* Clear the event */
 			if (inten & (1 << ev))
 				writel(1 << ev, regs + INTCLR);
-#else
-			/* clear the inetrrupt */
-			writel(1 << ev, regs + INTCLR);
-#endif
- 
+
 			ret = 1;
 
 			id = pl330->events[ev];
 
 			thrd = &pl330->channels[id];
 
-			active = _thrd_active(thrd);
-			if (!active) /* Aborted */
+			active = thrd->req_running;
+			if (active == -1) /* Aborted */
 				continue;
 
-			active -= 1;
-
 			rqdone = &thrd->req[active];
-			MARK_FREE(rqdone);
+			mark_free(thrd, active);
 
 			/* Get going again ASAP */
 			_start(thrd);
@@ -1579,9 +1477,7 @@ int pl330_update(const struct pl330_info *pi)
 		spin_lock_irqsave(&pl330->lock, flags);
 	}
 
-#ifdef CONFIG_DMAC_KONA_PL330_SECURE_MODE
 updt_exit:
-#endif
 	spin_unlock_irqrestore(&pl330->lock, flags);
 
 	if (pl330->dmac_tbd.reset_dmac
@@ -1600,7 +1496,7 @@ int pl330_chan_ctrl(void *ch_id, enum pl330_chan_op op)
 	struct pl330_thread *thrd = ch_id;
 	struct pl330_dmac *pl330;
 	unsigned long flags;
-	int ret = 0, active;
+	int ret = 0, active = thrd->req_running;
 
 	if (!thrd || thrd->free || thrd->dmac->state == DYING)
 		return -EINVAL;
@@ -1616,28 +1512,24 @@ int pl330_chan_ctrl(void *ch_id, enum pl330_chan_op op)
 
 		thrd->req[0].r = NULL;
 		thrd->req[1].r = NULL;
-		MARK_FREE(&thrd->req[0]);
-		MARK_FREE(&thrd->req[1]);
+		mark_free(thrd, 0);
+		mark_free(thrd, 1);
 		break;
 
 	case PL330_OP_ABORT:
-		active = _thrd_active(thrd);
-
 		/* Make sure the channel is stopped */
 		_stop(thrd);
 
 		/* ABORT is only for the active req */
-		if (!active)
+		if (active == -1)
 			break;
 
-		active--;
-
 		thrd->req[active].r = NULL;
-		MARK_FREE(&thrd->req[active]);
+		mark_free(thrd, active);
 
 		/* Start the next */
 	case PL330_OP_START:
-		if (!_start(thrd))
+		if ((active == -1) && !_start(thrd))
 			ret = -EIO;
 		break;
 
@@ -1678,14 +1570,13 @@ int pl330_chan_status(void *ch_id, struct pl330_chanstatus *pstatus)
 	else
 		pstatus->faulting = false;
 
-	active = _thrd_active(thrd);
+	active = thrd->req_running;
 
-	if (!active) {
+	if (active == -1) {
 		/* Indicate that the thread is not running */
 		pstatus->top_req = NULL;
 		pstatus->wait_req = NULL;
 	} else {
-		active--;
 		pstatus->top_req = thrd->req[active].r;
 		pstatus->wait_req = !IS_FREE(&thrd->req[1 - active])
 					? thrd->req[1 - active].r : NULL;
@@ -1714,6 +1605,11 @@ static inline int _alloc_event(struct pl330_thread *thrd)
 	return -1;
 }
 
+static bool _chan_ns(const struct pl330_info *pi, int i)
+{
+	return pi->pcfg.irq_ns & (1 << i);
+}
+
 /* Upon success, returns IdentityToken for the
  * allocated channel, NULL otherwise.
  */
@@ -1738,15 +1634,16 @@ void *pl330_request_channel(const struct pl330_info *pi)
 
 	for (i = 0; i < chans; i++) {
 		thrd = &pl330->channels[i];
-		if (thrd->free) {
+		if ((thrd->free) && (!_manager_ns(thrd) ||
+					_chan_ns(pi, i))) {
 			thrd->ev = _alloc_event(thrd);
 			if (thrd->ev >= 0) {
 				thrd->free = false;
 				thrd->lstenq = 1;
 				thrd->req[0].r = NULL;
-				MARK_FREE(&thrd->req[0]);
+				mark_free(thrd, 0);
 				thrd->req[1].r = NULL;
-				MARK_FREE(&thrd->req[1]);
+				mark_free(thrd, 1);
 				break;
 			}
 		}
@@ -1852,14 +1749,14 @@ static inline void _reset_thread(struct pl330_thread *thrd)
 	thrd->req[0].mc_bus = pl330->mcode_bus
 				+ (thrd->id * pi->mcbufsz);
 	thrd->req[0].r = NULL;
-	MARK_FREE(&thrd->req[0]);
+	mark_free(thrd, 0);
 
 	thrd->req[1].mc_cpu = thrd->req[0].mc_cpu
 				+ pi->mcbufsz / 2;
 	thrd->req[1].mc_bus = thrd->req[0].mc_bus
 				+ pi->mcbufsz / 2;
 	thrd->req[1].r = NULL;
-	MARK_FREE(&thrd->req[1]);
+	mark_free(thrd, 1);
 }
 
 static int dmac_alloc_threads(struct pl330_dmac *pl330)
@@ -1949,38 +1846,21 @@ int pl330_add(struct pl330_info *pi)
 	regs = pi->base;
 
 	/* Check if we can handle this DMAC */
-	if (((get_id(pi, PERIPH_ID) & PERIPH_ID_MASK) != PERIPH_ID_VAL)
-	    || (get_id(pi, PCELL_ID) != PCELL_ID_VAL)) {
+	if ((get_id(pi, PERIPH_ID) & 0xfffff) != PERIPH_ID_VAL
+	   || get_id(pi, PCELL_ID) != PCELL_ID_VAL) {
 		dev_err(pi->dev, "PERIPH_ID 0x%x, PCELL_ID 0x%x !\n",
-			get_id(pi, PERIPH_ID) & PERIPH_ID_MASK, get_id(pi, PCELL_ID));
+			get_id(pi, PERIPH_ID), get_id(pi, PCELL_ID));
 		return -EINVAL;
 	}
 
 	/* Read the configuration of the DMAC */
 	read_dmac_config(pi);
 
-	/* Print PL330 revision */
-	if (get_revision_id(pi->pcfg.periph_id) == PERIPH_REV_R0P0)
-		dev_info(pi->dev, "PL330 DMAC Revision ID = 0x%04x, Revision r0p0\n",
-			get_revision_id(pi->pcfg.periph_id));
-	else if (get_revision_id(pi->pcfg.periph_id) == PERIPH_REV_R1P0)
-		dev_info(pi->dev, "PL330 DMAC Revision ID = 0x%04x, Revision r1p0\n",
-			get_revision_id(pi->pcfg.periph_id));
-	else if (get_revision_id(pi->pcfg.periph_id) == PERIPH_REV_R1P1)
-		dev_info(pi->dev, "PL330 DMAC Revision ID = 0x%04x, Revision r1p1\n",
-			get_revision_id(pi->pcfg.periph_id));
-	else
-		dev_info(pi->dev, "PL330 DMAC Revision ID = 0x%04x\n",
-			 get_revision_id(pi->pcfg.periph_id));
-
 	if (pi->pcfg.num_events == 0) {
 		dev_err(pi->dev, "%s:%d Can't work without events!\n",
 			__func__, __LINE__);
 		return -EINVAL;
 	}
-
-	/*clear interrupt status to avoid any spurious interrupts during bootup*/
-	writel(0xFFFFFFFF, regs + INTCLR);
 
 	pl330 = kzalloc(sizeof(*pl330), GFP_KERNEL);
 	if (!pl330) {

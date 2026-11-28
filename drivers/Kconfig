@@ -61,6 +61,8 @@ source "drivers/pps/Kconfig"
 
 source "drivers/ptp/Kconfig"
 
+source "drivers/pinctrl/Kconfig"
+
 source "drivers/gpio/Kconfig"
 
 source "drivers/pwm/Kconfig"
@@ -147,5 +149,9 @@ source "drivers/motor/Kconfig"
 source "drivers/iommu/Kconfig"
 
 source "drivers/virt/Kconfig"
+
+source "drivers/hv/Kconfig"
+
+source "drivers/devfreq/Kconfig"
 
 endmenu
