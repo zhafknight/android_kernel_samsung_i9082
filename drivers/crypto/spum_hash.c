@@ -677,10 +677,10 @@ static int walk_and_collect(struct hash_rctx *rctx, struct scatterlist *sg,
 		if (copy_len == 0)
 			break;
 
-		sg_vaddr = crypto_kmap(sg_page(sg_walk), 0) + sg_walk->offset;
+		sg_vaddr = kmap_atomic(sg_page(sg_walk)) + sg_walk->offset;
 		rc = collect(rctx, (uint8_t *)sg_vaddr + offset,
 				copy_len);
-		crypto_kunmap(sg_vaddr, 0);
+		kunmap_atomic(sg_vaddr);
 		if (rc)
 			return 0;
 
@@ -847,11 +847,11 @@ static int process_data(struct ahash_request *req)
 
 			KNLLOG("Collect\n");
 
-			sg_vaddr = crypto_kmap(sg_page(sg_walk), 0) +
+			sg_vaddr = kmap_atomic(sg_page(sg_walk)) +
 				sg_walk->offset;
 			collect(rctx, (uint8_t *)sg_vaddr + sg_offset,
 					copy_len);
-			crypto_kunmap(sg_vaddr, 0);
+			kunmap_atomic(sg_vaddr);
 		} else {
 			KNLLOG("Send SG\n");
 			/* Queue Collection buffer if needed. */

@@ -1,3 +1,4 @@
+#include <asm/system_misc.h>
 #include <linux/delay.h>
 #include <linux/pm.h>
 #include <asm/io.h>

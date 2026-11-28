@@ -13,6 +13,7 @@
 #include <linux/cpufreq.h>
 #include <linux/spinlock.h>
 #include <linux/module.h>
+#include <linux/device.h>
 #include <linux/io.h>
 
 #include <mach/io_map.h>

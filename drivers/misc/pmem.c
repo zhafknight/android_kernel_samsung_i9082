@@ -355,9 +355,7 @@ static int pmem_unmap_pfn_range(int id, struct vm_area_struct *vma,
 	BUG_ON(!PMEM_IS_PAGE_ALIGNED(len));
 
 	garbage_pages = len >> PAGE_SHIFT;
-	end = zap_page_range(vma, vma->vm_start + offset, len, NULL);
-	printk(KERN_ERR "vma_start=0x%p len=0x%p end=0x%p\n",
-	       (void *)(vma->vm_start + offset), (void *)len, (void *)end);
+	zap_page_range(vma, vma->vm_start + offset, len, NULL);
 	pmem_map_garbage(id, vma, data, offset, len);
 	return 0;
 }
@@ -402,12 +400,7 @@ static int pmem_remap_pfn_range(int id, struct file *file,
 	/* hold the mm semp for the vma you are modifying when you call this */
 	BUG_ON(!vma);
 
-	end = zap_page_range(vma, vma->vm_start + offset, len, NULL);
-	if (end != vma->vm_start + offset) {
-		printk(KERN_ERR
-		       "%s: unexpected end (%lu), expected was (%lu)\n",
-		       __func__, end, vma->vm_start + offset);
-	}
+	zap_page_range(vma, vma->vm_start + offset, len, NULL);
 
 	return pmem_map_pfn_range(id, file, vma, data, offset, len);
 }

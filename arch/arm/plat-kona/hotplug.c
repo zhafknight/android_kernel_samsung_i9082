@@ -1,3 +1,4 @@
+#include <asm/cp15.h>
 /*
  *  linux/arch/arm/mach-realview/hotplug.c
  *

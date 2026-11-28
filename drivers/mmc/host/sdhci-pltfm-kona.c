@@ -770,6 +770,7 @@ static int __devinit sdhci_pltfm_probe(struct platform_device *pdev)
 	 * handshakes need not happen again.
 	 */
 	if (dev->devtype == SDIO_DEV_TYPE_SDMMC) {
+#ifdef MMC_CAP_DISABLE
 		host->mmc->caps |= MMC_CAP_DISABLE;
 		/*
 		 * There are multiple paths that can trigger disable work.
@@ -782,6 +783,7 @@ static int __devinit sdhci_pltfm_probe(struct platform_device *pdev)
 		 * get scheduled.
 		 */
 		mmc_set_disable_delay(host->mmc, KONA_SDMMC_DISABLE_DELAY);
+#endif
 	}
 
 	pr_debug("%s: DEV TYPE %x\n", __func__, dev->devtype);
@@ -1207,8 +1209,10 @@ static int sdhci_pltfm_kona_suspend(struct platform_device *pdev, pm_message_t s
 	 * DPM is moved to OFF state.
 	 *
 	 */
+#ifdef MMC_CAP_DISABLE
 	flush_delayed_work_sync(&host->mmc->disable);
 	flush_delayed_work_sync(&host->mmc->disable);
+#endif
 
 	dev->suspended = 1;
 	if(dev->devtype == SDIO_DEV_TYPE_SDMMC)

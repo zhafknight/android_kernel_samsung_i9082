@@ -292,8 +292,10 @@ int __init dma_declare_contiguous(struct device *dev, unsigned long size,
 	pr_info("CMA: reserved %ld MiB at %08lx\n", size / SZ_1M,
 		(unsigned long)base);
 
+#if 0 /* TODO: restore CMA on 3.4 */
 	/* Architecture specific contiguous memory fixup. */
 	dma_contiguous_early_fixup(base, size);
+#endif
 	return 0;
 err:
 	pr_err("CMA: failed to reserve %ld MiB\n", size / SZ_1M);

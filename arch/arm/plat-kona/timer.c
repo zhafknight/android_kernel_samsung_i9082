@@ -31,6 +31,7 @@
 #include <linux/types.h>
 
 #include <asm/smp_twd.h>
+#include <asm/sched_clock.h>
 #include <asm/mach/time.h>
 #include <mach/io.h>
 #include <mach/io_map.h>
@@ -277,12 +278,11 @@ static void __init timers_init(struct gp_timer_setup *gpt_setup)
 	return ;
 }
 
-unsigned long long sched_clock(void)
+static u32 notrace kona_read_sched_clock(void)
 {
 	/* timer is not ready yet */
 	if (aon_timer == NULL)
-		return (unsigned long long)(jiffies - INITIAL_JIFFIES) *
-							(NSEC_PER_SEC / HZ);
+		return 0;
 
 	/*
 	 * Since printk relies on this function for timestamp, ideally we want
@@ -290,8 +290,7 @@ unsigned long long sched_clock(void)
 	 * the printk timestamp keeps incrementing even in system suspend. That
 	 * sometimes provides useful info for debugging
 	 */
-	return clocksource_cyc2ns((cycle_t)kona_timer_get_counter(aon_timer),
-		clksrc_aon_timer.mult, clksrc_aon_timer.shift);
+	return kona_timer_get_counter(aon_timer);
 }
 
 void __init gp_timer_init(struct gp_timer_setup *gpt_setup)
@@ -299,6 +298,7 @@ void __init gp_timer_init(struct gp_timer_setup *gpt_setup)
 	timers_init(gpt_setup);
 	gptimer_clocksource_init();
 	gptimer_clockevents_init();
+	setup_sched_clock(kona_read_sched_clock, 32, AON_TIMER_RATE);
 	gptimer_set_next_event((CLOCK_TICK_RATE / HZ), NULL);
 	
 #ifdef CONFIG_HAVE_ARM_TWD

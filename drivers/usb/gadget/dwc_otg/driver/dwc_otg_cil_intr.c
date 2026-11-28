@@ -494,7 +494,7 @@ int32_t dwc_otg_handle_wakeup_detected_intr(dwc_otg_core_if_t * core_if)
 		DWC_TIMER_CANCEL(core_if->suspend_power_saving_timer);
 #else
 		/* REVISIT when we use the external wake interrupt */
-		usb_phy_set_suspend(core_if->xceiver, 0);
+		otg_set_suspend(core_if->xceiver, 0);
 #endif
 
 	}
