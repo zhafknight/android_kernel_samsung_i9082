@@ -1214,7 +1214,6 @@ functions_store(struct device *pdev, struct device_attribute *attr,
 	printk("USBD][%s] new functions : %s\n",__func__, buf);
 	b = strim(buf);
 
-	dev->cdev->gadget->streaming_enabled = false;
 	while (b) {
 		name = strsep(&b, ",");
 		if (name) {
