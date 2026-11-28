@@ -25,7 +25,7 @@
 #include <linux/init.h>
 #include <linux/list.h>
 #include <linux/io.h>
-#include <linux/sysdev.h>
+#include <linux/syscore_ops.h>
 #include <linux/device.h>
 
 #include <asm/mach/irq.h>
@@ -157,8 +157,6 @@ EXPORT_SYMBOL(intc_trigger_softirq);
  * @int_enable: Save for INTC_IMR.
  */
 struct intc_device {
-	struct sys_device sysdev;
-
 	void __iomem *base;
 	int irq_start;
 	u32 resume_sources;
@@ -169,46 +167,38 @@ struct intc_device {
 /* we cannot allocate memory when INTCs are initially registered */
 static struct intc_device intc_devices[3];
 
-static inline struct intc_device *to_intc(struct sys_device *sys)
-{
-	return container_of(sys, struct intc_device, sysdev);
-}
-
 static int intc_id;
 
-static int intc_class_resume(struct sys_device *dev)
+static void intc_syscore_resume(void)
 {
-	struct intc_device *intc = to_intc(dev);
-	void __iomem *base = intc->base;
+	int id;
+	for (id = 0; id < intc_id; id++) {
+		struct intc_device *intc = &intc_devices[id];
+		void __iomem *base = intc->base;
 
-	pr_debug("%s: resuming intc at %p\n", __func__, base);
+		pr_debug("%s: resuming intc at %p\n", __func__, base);
+		writel(intc->int_enable, base + INTC_IMR);
+	}
+}
 
-	/* set the enabled ints */
-	writel(intc->int_enable, base + INTC_IMR);
+static int intc_syscore_suspend(void)
+{
+	int id;
+	for (id = 0; id < intc_id; id++) {
+		struct intc_device *intc = &intc_devices[id];
+		void __iomem *base = intc->base;
+
+		pr_debug("%s: suspending intc at %p\n", __func__, base);
+		intc->int_enable = readl(base + INTC_IMR);
+		writel(intc->resume_irqs, base + INTC_IMR);
+	}
 
 	return 0;
 }
 
-static int intc_class_suspend(struct sys_device *dev, pm_message_t state)
-{
-	struct intc_device *intc = to_intc(dev);
-	void __iomem *base = intc->base;
-
-	pr_debug("%s: suspending intc at %p\n", __func__, base);
-
-	intc->int_enable = readl(base + INTC_IMR);
-
-	/* set the interrupts (if any) that are used for
-	 * resuming the system */
-	writel(intc->resume_irqs, base + INTC_IMR);
-
-	return 0;
-}
-
-struct sysdev_class intc_class = {
-	.name = "intc",
-	.suspend = intc_class_suspend,
-	.resume = intc_class_resume,
+static struct syscore_ops intc_syscore_ops = {
+	.suspend = intc_syscore_suspend,
+	.resume = intc_syscore_resume,
 };
 
 /**
@@ -247,29 +237,10 @@ static void __init intc_pm_register(void __iomem *base, unsigned int irq,
  */
 static int __init intc_pm_init(void)
 {
-	struct intc_device *dev = intc_devices;
-	int err;
-	int id;
-
 	if (intc_id == 0)
 		return 0;
 
-	err = sysdev_class_register(&intc_class);
-	if (err) {
-		pr_err("%s: cannot register class\n", __func__);
-		return err;
-	}
-
-	for (id = 0; id < intc_id; id++, dev++) {
-		dev->sysdev.id = id;
-		dev->sysdev.cls = &intc_class;
-
-		err = sysdev_register(&dev->sysdev);
-		if (err) {
-			pr_err("%s: failed to register device\n", __func__);
-			return err;
-		}
-	}
+	register_syscore_ops(&intc_syscore_ops);
 
 	return 0;
 }

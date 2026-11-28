@@ -1,3 +1,4 @@
+#define cputime64_sub(a, b) ((a) - (b))
 /*
  * drivers/cpufreq/cpufreq_interactive.c
  *
@@ -163,8 +164,8 @@ static void cpufreq_interactive_timer(unsigned long data)
 	if (!idle_exit_time)
 		goto exit;
 
-	delta_idle = (unsigned int) cputime64_sub(now_idle, time_in_idle);
-	delta_time = (unsigned int) cputime64_sub(pcpu->timer_run_time,
+	delta_idle = (unsigned int) (now_idle -  time_in_idle);
+	delta_time = (unsigned int) (pcpu->timer_run_time -
 						  idle_exit_time);
 
 	/*
@@ -178,9 +179,9 @@ static void cpufreq_interactive_timer(unsigned long data)
 	else
 		cpu_load = 100 * (delta_time - delta_idle) / delta_time;
 
-	delta_idle = (unsigned int) cputime64_sub(now_idle,
+	delta_idle = (unsigned int) (now_idle -
 						pcpu->target_set_time_in_idle);
-	delta_time = (unsigned int) cputime64_sub(pcpu->timer_run_time,
+	delta_time = (unsigned int) (pcpu->timer_run_time -
 						  pcpu->target_set_time);
 
 	if ((delta_time == 0) || (delta_idle > delta_time))
@@ -208,7 +209,7 @@ static void cpufreq_interactive_timer(unsigned long data)
 
 			if (pcpu->target_freq == hispeed_freq &&
 			    new_freq > hispeed_freq &&
-			    cputime64_sub(pcpu->timer_run_time,
+			    (pcpu->timer_run_time -
 					  pcpu->hispeed_validate_time)
 			    < above_hispeed_delay_val) {
 				trace_cpufreq_interactive_notyet(data, cpu_load,

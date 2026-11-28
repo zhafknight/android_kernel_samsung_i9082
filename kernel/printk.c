@@ -1766,3 +1766,12 @@ void kmsg_dump(enum kmsg_dump_reason reason)
 	rcu_read_unlock();
 }
 #endif
+
+void (*BrcmLogString)(const char *inLogString, unsigned short inSender) = 0;
+EXPORT_SYMBOL(BrcmLogString);
+int bcmlog_mtt_on;
+unsigned short bcmlog_log_ulogging_id;
+int brcm_retrive_early_printk(void)
+{
+	return 0;
+}

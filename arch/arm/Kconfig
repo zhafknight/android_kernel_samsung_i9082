@@ -1001,6 +1001,7 @@ config ARCH_KONA
 	select GENERIC_CLOCKEVENTS
 	select ARCH_HAS_CPUFREQ
 	select TICK_ONESHOT
+	select HAVE_SMP
 	help
 	  This enables support for system based on Broadcom KONA architecture
  

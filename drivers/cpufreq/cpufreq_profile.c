@@ -100,7 +100,7 @@ static inline cputime64_t get_cpu_idle_time_jiffy(unsigned int cpu,
 	busy_time = cputime64_add(busy_time, kstat_cpu(cpu).cpustat.steal);
 	busy_time = cputime64_add(busy_time, kstat_cpu(cpu).cpustat.nice);
 
-	idle_time = cputime64_sub(cur_wall_time, busy_time);
+	idle_time = (cur_wall_time -  busy_time);
 	if (wall)
 		*wall = (cputime64_t)jiffies_to_usecs(cur_wall_time);
 
@@ -163,8 +163,8 @@ static int cpufreq_profile_stop(unsigned int cpu)
 
 	cur_idle_time = get_cpu_idle_time(cpu, &cur_wall_time);
 
-	wall_time = cputime64_sub(cur_wall_time, stat->prev_wall_time);
-	idle_time = cputime64_sub(cur_idle_time, stat->prev_idle_time);
+	wall_time = (cur_wall_time -  stat->prev_wall_time);
+	idle_time = (cur_idle_time -  stat->prev_idle_time);
 
 	stat->state[stat->prev_index].wall_time += wall_time;
 	stat->state[stat->prev_index].idle_time += idle_time;
@@ -182,8 +182,8 @@ static int cpufreq_profile_update(unsigned int cpu, unsigned int freq_index)
 	cur_idle_time = get_cpu_idle_time(cpu, &cur_wall_time);
 	stat = per_cpu(cpufreq_stats_table, cpu);
 
-	wall_time = cputime64_sub(cur_wall_time, stat->prev_wall_time);
-	idle_time = cputime64_sub(cur_idle_time, stat->prev_idle_time);
+	wall_time = (cur_wall_time -  stat->prev_wall_time);
+	idle_time = (cur_idle_time -  stat->prev_idle_time);
 
 	stat->state[freq_index].wall_time += wall_time;
 	stat->state[freq_index].idle_time += idle_time;

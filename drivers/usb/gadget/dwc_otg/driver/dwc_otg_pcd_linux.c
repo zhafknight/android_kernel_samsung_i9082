@@ -1315,7 +1315,8 @@ static struct gadget_wrapper *alloc_wrapper(
 	d->gadget.dev.parent = &_dev->dev;
 	d->gadget.dev.release = dwc_otg_pcd_gadget_release;
 	d->gadget.ops = &dwc_otg_pcd_ops;
-	d->gadget.is_dualspeed = dwc_otg_pcd_is_dualspeed(otg_dev->pcd);
+	d->gadget.max_speed = dwc_otg_pcd_is_dualspeed(otg_dev->pcd) ?
+				USB_SPEED_HIGH : USB_SPEED_FULL;
 	d->gadget.is_otg = dwc_otg_pcd_is_otg(otg_dev->pcd);
 	d->gadget.otg_version = dwc_otg_pcd_is_otg20(otg_dev->pcd);
 	d->gadget.is_lpm = dwc_otg_pcd_is_lpm_enabled(otg_dev->pcd);
@@ -1525,7 +1526,7 @@ static int dwc_otg_gadget_start(struct usb_gadget_driver *driver,
 		DWC_DEBUGPL(DBG_PCD, "probing gadget driver '%s'\n",
 				driver->driver.name);
 
-		if (!driver || driver->speed == USB_SPEED_UNKNOWN ||
+		if (!driver || driver->max_speed == USB_SPEED_UNKNOWN ||
 			!bind ||
 			!driver->unbind || !driver->disconnect || !driver->setup) {
 			DWC_DEBUGPL(DBG_PCDV, "EINVAL\n");

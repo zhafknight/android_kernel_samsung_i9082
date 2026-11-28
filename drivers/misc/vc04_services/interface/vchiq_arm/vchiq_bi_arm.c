@@ -44,7 +44,7 @@
 
 #include <linux/pm_qos.h>
 
-static int use_memcpy;
+static bool use_memcpy;
 module_param(use_memcpy, bool, S_IRUGO|S_IWUSR);
 MODULE_PARM_DESC(use_memcpy,
 	"Force use of memcpy rather than DMA for all transfers");

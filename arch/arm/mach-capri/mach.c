@@ -60,7 +60,7 @@ static void poweroff(void)
 
 static void restart(char mode, const char *cmd)
 {
-	arm_machine_restart('h', cmd);
+	soft_restart(0);
 }
 
 #ifdef CONFIG_CACHE_L2X0

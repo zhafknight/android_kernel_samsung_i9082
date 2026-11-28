@@ -1018,7 +1018,7 @@ void dormant_enter(enum CAPRI_DORMANT_SERVICE_TYPE service,
 				writel_relaxed(boot_2nd_addr,
 					       KONA_CHIPREG_VA +
 					       CHIPREG_BOOT_2ND_ADDR_OFFSET);
-				dsb_sev();
+				dsb(); sev();
 				/* Wait for core-0 to acknowledge the wake-up */
 				do {
 					boot_2nd_addr =
