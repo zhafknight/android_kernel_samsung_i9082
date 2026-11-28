@@ -103,4 +103,14 @@ extern int sdhci_pltfm_suspend(struct platform_device *dev, pm_message_t state);
 extern int sdhci_pltfm_resume(struct platform_device *dev);
 #endif
 
+#include <mach/sdio_platform.h>
+
+extern int wifi_sdio_is_initialized(void);
+extern struct mmc_card *wifi_sdio_get_card(void);
+extern struct sdio_wifi_gpio_cfg *wifi_sdio_get_gpio(void);
+extern int wifi_sdio_card_emulate(int insert);
+extern int sdio_reset_comm(struct mmc_card *card);
+extern int sdio_stop_clk(enum sdio_devtype devtype, int insert);
+extern int wifi_sdio_pinmux_pullup_enable(bool pullup);
+
 #endif /* _DRIVERS_MMC_SDHCI_PLTFM_H */

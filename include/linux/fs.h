@@ -2241,8 +2241,6 @@ static inline struct inode *file_inode(struct file *f)
 	return f->f_path.dentry->d_inode;
 }
 
-extern int get_write_access(struct inode *);
-extern int deny_write_access(struct file *);
 /*
  * get_write_access() gets write permission for a file.
  * put_write_access() releases this write permission.

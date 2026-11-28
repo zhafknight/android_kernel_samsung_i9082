@@ -349,8 +349,8 @@ static void l2x0_disable(void)
 	if (0) { /* Secure Mode */
 		writel_relaxed(0, l2x0_base + L2X0_CTRL);
 	} else {
-		writel_relaxed(0xFF, l2x0_base + L2X0_LOCKDOWN_WAY_D);
-		writel_relaxed(0xFF, l2x0_base + L2X0_LOCKDOWN_WAY_I);
+		writel_relaxed(0xFF, l2x0_base + L2X0_LOCKDOWN_WAY_D_BASE);
+		writel_relaxed(0xFF, l2x0_base + L2X0_LOCKDOWN_WAY_I_BASE);
 	}
 	dsb();
 	spin_unlock_irqrestore(&l2x0_lock, flags);
@@ -364,8 +364,8 @@ static void l2x0_lock_all(void)
 
 	dsb();
 	isb();
-	writel_relaxed(l2x0_way_mask, l2x0_base + L2X0_LOCKDOWN_WAY_D);
-	writel_relaxed(l2x0_way_mask, l2x0_base + L2X0_LOCKDOWN_WAY_I);
+	writel_relaxed(l2x0_way_mask, l2x0_base + L2X0_LOCKDOWN_WAY_D_BASE);
+	writel_relaxed(l2x0_way_mask, l2x0_base + L2X0_LOCKDOWN_WAY_I_BASE);
 	dsb();
 	isb();
 
@@ -396,10 +396,12 @@ static void l2x0_unlock_all(void)
 
 	spin_lock_irqsave(&l2x0_lock, flags);
 
-	writel_relaxed(0, l2x0_base + L2X0_LOCKDOWN_WAY_D);
-	writel_relaxed(0, l2x0_base + L2X0_LOCKDOWN_WAY_I);
+	writel_relaxed(0, l2x0_base + L2X0_LOCKDOWN_WAY_D_BASE);
+	writel_relaxed(0, l2x0_base + L2X0_LOCKDOWN_WAY_I_BASE);
 
 	spin_unlock_irqrestore(&l2x0_lock, flags);
+}
+
 static void __init l2x0_unlock(__u32 cache_id)
 {
 	int lockregs;
@@ -470,7 +472,7 @@ void __init l2x0_init(void __iomem *base, __u32 aux_val, __u32 aux_mask)
 	 */
 	if (!(readl_relaxed(l2x0_base + L2X0_CTRL) & 1)) {
 		/* Make sure that I&D is not locked down when starting */
-		l2x0_unlock(cache_id);
+		l2x0_unlock(l2x0_cache_id);
 
 		/* l2x0 controller is disabled */
 		writel_relaxed(aux, l2x0_base + L2X0_AUX_CTRL);

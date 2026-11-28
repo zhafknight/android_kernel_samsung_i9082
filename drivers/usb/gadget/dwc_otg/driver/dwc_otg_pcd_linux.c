@@ -835,6 +835,10 @@ static bool pcd_is_rid_c(struct usb_gadget *gadget)
 		d->pcd->core_if->xceiver);
 }
 
+static int dwc_otg_gadget_start(struct usb_gadget_driver *driver,
+		int (*bind)(struct usb_gadget *));
+static int dwc_otg_gadget_stop(struct usb_gadget_driver *driver);
+
 static const struct usb_gadget_ops dwc_otg_pcd_ops = {
 	.get_frame = get_frame_number,
 	.vbus_draw = vbus_draw,
@@ -844,6 +848,8 @@ static const struct usb_gadget_ops dwc_otg_pcd_ops = {
 	.lpm_support = test_lpm_enabled,
 #endif
 	.set_selfpowered = set_selfpowered,
+	.start = dwc_otg_gadget_start,
+	.stop = dwc_otg_gadget_stop,
 #ifdef CONFIG_USB_PCD_SETTINGS
 	.pcd_start_clean = pcd_start_clean,
 #endif
@@ -1323,16 +1329,25 @@ static struct gadget_wrapper *alloc_wrapper(
 		return NULL;
 	}
 
+	retval = usb_add_gadget_udc(&_dev->dev, &d->gadget);
+	if (retval != 0) {
+		DWC_ERROR("usb_add_gadget_udc failed\n");
+		device_unregister(&d->gadget.dev);
+		dwc_free(d);
+		return NULL;
+	}
+
 	return d;
 }
 
 static void free_wrapper(struct gadget_wrapper *d)
 {
+	usb_del_gadget_udc(&d->gadget);
 	if (d->driver) {
 		/* should have been done already by driver model core */
 		DWC_WARN("driver '%s' is still registered\n",
 			 d->driver->driver.name);
-		usb_gadget_unregister_driver(d->driver);
+		dwc_otg_gadget_stop(d->driver);
 	}
 
 	device_unregister(&d->gadget.dev);
@@ -1451,7 +1466,7 @@ void pcd_remove(
  *
  * @param driver The driver being unregistered
  */
-int usb_gadget_unregister_driver(struct usb_gadget_driver *driver)
+static int dwc_otg_gadget_stop(struct usb_gadget_driver *driver)
 {
 	//DWC_DEBUGPL(DBG_PCDV,"%s(%p)\n", __func__, _driver);
 
@@ -1494,8 +1509,6 @@ int usb_gadget_unregister_driver(struct usb_gadget_driver *driver)
 	return 0;
 }
 
-EXPORT_SYMBOL(usb_gadget_unregister_driver);
-
 /*
  * when a driver is successfully registered, it will receive
  * control requests including set_configuration(), which enables
@@ -1504,7 +1517,7 @@ EXPORT_SYMBOL(usb_gadget_unregister_driver);
  * the driver might get unbound.
  */
 
-int usb_gadget_probe_driver(struct usb_gadget_driver *driver,
+static int dwc_otg_gadget_start(struct usb_gadget_driver *driver,
 		int (*bind)(struct usb_gadget *))
 {
 		int retval;
@@ -1581,6 +1594,5 @@ int usb_gadget_probe_driver(struct usb_gadget_driver *driver,
 		return 0;
 
 }
-EXPORT_SYMBOL(usb_gadget_probe_driver);
 
 #endif				/* DWC_HOST_ONLY */

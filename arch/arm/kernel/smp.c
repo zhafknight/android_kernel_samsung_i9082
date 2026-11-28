@@ -614,6 +614,11 @@ void smp_send_all_cpu_backtrace(void)
 	smp_mb__after_clear_bit();
 }
 
+void arch_trigger_all_cpu_backtrace(void)
+{
+	smp_send_all_cpu_backtrace();
+}
+
 /*
  * ipi_cpu_backtrace - handle IPI from smp_send_all_cpu_backtrace()
  */

@@ -27,7 +27,6 @@
 #include <linux/sched.h>
 #include <linux/async.h>
 #include <linux/suspend.h>
-#include <linux/timer.h>
 
 #include "../base.h"
 #include "power.h"
@@ -49,12 +48,6 @@ LIST_HEAD(dpm_noirq_list);
 
 static DEFINE_MUTEX(dpm_list_mtx);
 static pm_message_t pm_transition;
-
-static void dpm_drv_timeout(unsigned long data);
-struct dpm_drv_wd_data {
-	struct device *dev;
-	struct task_struct *tsk;
-};
 
 static int async_error;
 
@@ -432,9 +425,9 @@ static int device_resume_noirq(struct device *dev, pm_message_t state)
 	TRACE_DEVICE(dev);
 	TRACE_RESUME(0);
 
-	if (dev->pwr_domain) {
+	if (dev->pm_domain) {
 		pm_dev_dbg(dev, state, "EARLY power domain ");
-		error = pm_noirq_op(dev, &dev->pwr_domain->ops, state);
+		error = pm_noirq_op(dev, &dev->pm_domain->ops, state);
 	} else if (dev->type && dev->type->pm) {
 		pm_dev_dbg(dev, state, "EARLY type ");
 		error = pm_noirq_op(dev, dev->type->pm, state);
@@ -512,6 +505,7 @@ static int legacy_resume(struct device *dev, int (*cb)(struct device *dev))
 static int device_resume(struct device *dev, pm_message_t state, bool async)
 {
 	int error = 0;
+	bool put = false;
 
 	TRACE_DEVICE(dev);
 	TRACE_RESUME(0);
@@ -528,9 +522,12 @@ static int device_resume(struct device *dev, pm_message_t state, bool async)
 	if (!dev->power.is_suspended)
 		goto Unlock;
 
-	if (dev->pwr_domain) {
+	pm_runtime_enable(dev);
+	put = true;
+
+	if (dev->pm_domain) {
 		pm_dev_dbg(dev, state, "power domain ");
-		error = pm_op(dev, &dev->pwr_domain->ops, state);
+		error = pm_op(dev, &dev->pm_domain->ops, state);
 		goto End;
 	}
 
@@ -570,6 +567,10 @@ static int device_resume(struct device *dev, pm_message_t state, bool async)
 	complete_all(&dev->power.completion);
 
 	TRACE_RESUME(error);
+
+	if (put)
+		pm_runtime_put_sync(dev);
+
 	return error;
 }
 
@@ -588,34 +589,6 @@ static bool is_async(struct device *dev)
 {
 	return dev->power.async_suspend && pm_async_enabled
 		&& !pm_trace_is_enabled();
-}
-
-/**
- *	dpm_drv_timeout - Driver suspend / resume watchdog handler
- *	@data: struct device which timed out
- *
- * 	Called when a driver has timed out suspending or resuming.
- * 	There's not much we can do here to recover so
- * 	BUG() out for a crash-dump
- *
- */
-static void dpm_drv_timeout(unsigned long data)
-{
-	struct dpm_drv_wd_data *wd_data = (void *)data;
-	struct device *dev = wd_data->dev;
-	struct task_struct *tsk = wd_data->tsk;
-
-	printk(KERN_EMERG "**** DPM device timeout: %s (%s)\n", dev_name(dev),
-	       (dev->driver ? dev->driver->name : "no driver"));
-
-	printk(KERN_EMERG "**** DPM device timeout: preempt_count=%d\n",
-		preempt_count());
-	sysrq_timer_list_show();
-
-	printk(KERN_EMERG "dpm suspend stack:\n");
-	show_stack(tsk, NULL);
-
-	BUG();
 }
 
 /**
@@ -676,10 +649,10 @@ static void device_complete(struct device *dev, pm_message_t state)
 {
 	device_lock(dev);
 
-	if (dev->pwr_domain) {
+	if (dev->pm_domain) {
 		pm_dev_dbg(dev, state, "completing power domain ");
-		if (dev->pwr_domain->ops.complete)
-			dev->pwr_domain->ops.complete(dev);
+		if (dev->pm_domain->ops.complete)
+			dev->pm_domain->ops.complete(dev);
 	} else if (dev->type && dev->type->pm) {
 		pm_dev_dbg(dev, state, "completing type ");
 		if (dev->type->pm->complete)
@@ -779,9 +752,9 @@ static int device_suspend_noirq(struct device *dev, pm_message_t state)
 {
 	int error;
 
-	if (dev->pwr_domain) {
+	if (dev->pm_domain) {
 		pm_dev_dbg(dev, state, "LATE power domain ");
-		error = pm_noirq_op(dev, &dev->pwr_domain->ops, state);
+		error = pm_noirq_op(dev, &dev->pm_domain->ops, state);
 		if (error)
 			return error;
 	} else if (dev->type && dev->type->pm) {
@@ -876,32 +849,27 @@ static int legacy_suspend(struct device *dev, pm_message_t state,
 static int __device_suspend(struct device *dev, pm_message_t state, bool async)
 {
 	int error = 0;
-	struct timer_list timer;
-	struct dpm_drv_wd_data data;
 
 	dpm_wait_for_children(dev, async);
 
-	data.dev = dev;
-	data.tsk = get_current();
-	init_timer_on_stack(&timer);
-	timer.expires = jiffies + HZ * 12;
-	timer.function = dpm_drv_timeout;
-	timer.data = (unsigned long)&data;
-	add_timer(&timer);
+	if (async_error)
+		return 0;
+
+	pm_runtime_get_noresume(dev);
+	if (pm_runtime_barrier(dev) && device_may_wakeup(dev))
+		pm_wakeup_event(dev, 0);
+
+	if (pm_wakeup_pending()) {
+		pm_runtime_put_sync(dev);
+		async_error = -EBUSY;
+		return 0;
+	}
 
 	device_lock(dev);
 
-	if (async_error)
-		goto Unlock;
-
-	if (pm_wakeup_pending()) {
-		async_error = -EBUSY;
-		goto Unlock;
-	}
-
-	if (dev->pwr_domain) {
+	if (dev->pm_domain) {
 		pm_dev_dbg(dev, state, "power domain ");
-		error = pm_op(dev, &dev->pwr_domain->ops, state);
+		error = pm_op(dev, &dev->pm_domain->ops, state);
 		goto End;
 	}
 
@@ -936,16 +904,15 @@ static int __device_suspend(struct device *dev, pm_message_t state, bool async)
  End:
 	dev->power.is_suspended = !error;
 
- Unlock:
 	device_unlock(dev);
-
-	del_timer_sync(&timer);
-	destroy_timer_on_stack(&timer);
-
 	complete_all(&dev->power.completion);
 
-	if (error)
+	if (error) {
+		pm_runtime_put_sync(dev);
 		async_error = error;
+	} else if (dev->power.is_suspended) {
+		__pm_runtime_disable(dev, false);
+	}
 
 	return error;
 }
@@ -979,56 +946,6 @@ static int device_suspend(struct device *dev)
  * dpm_suspend - Execute "suspend" callbacks for all non-sysdev devices.
  * @state: PM transition of the system being carried out.
  */
-#define DPM_HISTORY_SIZE 2048
-struct dmp_sched_event {
-	u32 time;
-	u32 to_task;
-};
-static struct dmp_sched_event sched_history[DPM_HISTORY_SIZE];
-static u32 switch_cnt_in_dpm_suspend_task;
-struct dmp_irq_event {
-	u32 time;
-	u32 irq;
-};
-static struct dmp_irq_event irq_history[DPM_HISTORY_SIZE];
-static u32 irq_cnt_in_dpm_suspend_task;
-
-static u32 dpm_suspend_task;
-
-static void dpm_log_dump(void)
-{
-	u32 i;
-	for (i = 0; i < switch_cnt_in_dpm_suspend_task; i++)
-		printk(KERN_EMERG "time = %u, to task 0x%x\n",
-		sched_history[i].time, sched_history[i].to_task);
-
-	for (i = 0; i < irq_cnt_in_dpm_suspend_task; i++)
-		printk(KERN_EMERG "time = %u, irq %d\n",
-		irq_history[i].time, irq_history[i].irq);
-}
-
-void dpm_log_sched(struct task_struct *next)
-{
-	u32 i;
-	if (!dpm_suspend_task)
-		return;
-	i = switch_cnt_in_dpm_suspend_task%DPM_HISTORY_SIZE;
-	sched_history[i].time = local_clock();
-	sched_history[i].to_task = next;
-	switch_cnt_in_dpm_suspend_task++;
-}
-void dpm_log_irq(u32 irq)
-{
-	u32 i;
-	if (!dpm_suspend_task)
-		return;
-	i = irq_cnt_in_dpm_suspend_task%DPM_HISTORY_SIZE;
-	irq_history[i].time = local_clock();
-	irq_history[i].irq = irq;
-	irq_cnt_in_dpm_suspend_task++;
-}
-
-
 int dpm_suspend(pm_message_t state)
 {
 	ktime_t starttime = ktime_get();
@@ -1036,13 +953,6 @@ int dpm_suspend(pm_message_t state)
 
 	might_sleep();
 
-	dpm_suspend_task = current;
-	switch_cnt_in_dpm_suspend_task = 0;
-	irq_cnt_in_dpm_suspend_task = 0;
-	printk(KERN_EMERG "**** dpm_suspend thread: task=0x%x\n",
-		dpm_suspend_task);
-	printk(KERN_EMERG "**** dpm_suspend thread: local_clock=%u",
-		(u32)local_clock());
 	mutex_lock(&dpm_list_mtx);
 	pm_transition = state;
 	async_error = 0;
@@ -1072,11 +982,6 @@ int dpm_suspend(pm_message_t state)
 		error = async_error;
 	if (!error)
 		dpm_show_time(starttime, state, NULL);
-
-	dpm_suspend_task = 0;
-	printk(KERN_EMERG "**** dpm_suspend thread: switch=%d, irq=%d\n",
-		switch_cnt_in_dpm_suspend_task, irq_cnt_in_dpm_suspend_task);
-	/*dpm_log_dump();*/
 	return error;
 }
 
@@ -1094,11 +999,11 @@ static int device_prepare(struct device *dev, pm_message_t state)
 
 	device_lock(dev);
 
-	if (dev->pwr_domain) {
+	if (dev->pm_domain) {
 		pm_dev_dbg(dev, state, "preparing power domain ");
-		if (dev->pwr_domain->ops.prepare)
-			error = dev->pwr_domain->ops.prepare(dev);
-		suspend_report_result(dev->pwr_domain->ops.prepare, error);
+		if (dev->pm_domain->ops.prepare)
+			error = dev->pm_domain->ops.prepare(dev);
+		suspend_report_result(dev->pm_domain->ops.prepare, error);
 		if (error)
 			goto End;
 	} else if (dev->type && dev->type->pm) {
@@ -1147,13 +1052,7 @@ int dpm_prepare(pm_message_t state)
 		get_device(dev);
 		mutex_unlock(&dpm_list_mtx);
 
-		pm_runtime_get_noresume(dev);
-		if (pm_runtime_barrier(dev) && device_may_wakeup(dev))
-			pm_wakeup_event(dev, 0);
-
-		pm_runtime_put_sync(dev);
-		error = pm_wakeup_pending() ?
-				-EBUSY : device_prepare(dev, state);
+		error = device_prepare(dev, state);
 
 		mutex_lock(&dpm_list_mtx);
 		if (error) {
@@ -1213,3 +1112,6 @@ int device_pm_wait_for_dev(struct device *subordinate, struct device *dev)
 	return async_error;
 }
 EXPORT_SYMBOL_GPL(device_pm_wait_for_dev);
+
+void dpm_log_irq(u32 irq) {}
+void dpm_log_sched(struct task_struct *next) {}

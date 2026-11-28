@@ -154,7 +154,7 @@ static int lowmem_shrink(struct shrinker *s, struct shrink_control *sc)
 	 * from CMA region and also ignore CMA pages that are
 	 * allocated for files.
 	 */
-#ifdef CONFIG_CMA
+#if 0 /* TODO: restore CMA on 3.4 */
 	int cma_free, cma_file;
 	int cma_max_free;
 
@@ -218,7 +218,7 @@ static int lowmem_shrink(struct shrinker *s, struct shrink_control *sc)
 	 * DMA and PMEM allocations separately right now, so we take
 	 * the total.
 	 */
-#ifdef CONFIG_CMA
+#if 0 /* TODO: restore CMA on 3.4 */
 	rem += global_page_state(NR_CONTIG_PAGES);
 #endif
 	if (sc->nr_to_scan <= 0 || min_adj == OOM_ADJUST_MAX + 1) {

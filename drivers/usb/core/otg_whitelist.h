@@ -118,6 +118,8 @@ static inline void report_errors(struct usb_device *dev)
 }
 
 
+static int enable_whitelist = 0;
+
 static int is_targeted(struct usb_device *dev)
 {
 	struct usb_device_id	*id = whitelist_table;

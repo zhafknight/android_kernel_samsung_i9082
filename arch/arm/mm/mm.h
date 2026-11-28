@@ -1,3 +1,6 @@
+#ifndef __ARM_MM_H
+#define __ARM_MM_H
+
 #ifdef CONFIG_MMU
 
 /* the upper-most page table pointer */
@@ -34,3 +37,5 @@ extern u32 arm_dma_limit;
 void __init bootmem_init(void);
 void arm_mm_memblock_reserve(void);
 void dma_contiguous_remap(void);
+
+#endif

@@ -1156,7 +1156,7 @@ static int __devexit sdhci_pltfm_remove(struct platform_device *pdev)
 }
 
 #ifdef CONFIG_PM
-static int sdhci_pltfm_suspend(struct platform_device *pdev, pm_message_t state)
+static int sdhci_pltfm_kona_suspend(struct platform_device *pdev, pm_message_t state)
 {
 	struct sdio_dev *dev = platform_get_drvdata(pdev);
 	struct sdhci_host *host = dev->host;
@@ -1219,7 +1219,7 @@ static int sdhci_pltfm_suspend(struct platform_device *pdev, pm_message_t state)
 	return 0;
 }
 
-static int sdhci_pltfm_resume(struct platform_device *pdev)
+static int sdhci_pltfm_kona_resume(struct platform_device *pdev)
 {
 	struct sdio_dev *dev = platform_get_drvdata(pdev);
 	struct sdhci_host *host = dev->host;
@@ -1270,8 +1270,8 @@ static int sdhci_pltfm_resume(struct platform_device *pdev)
 	return 0;
 }
 #else
-#define sdhci_pltfm_suspend NULL
-#define sdhci_pltfm_resume NULL
+#define sdhci_pltfm_kona_suspend NULL
+#define sdhci_pltfm_kona_resume NULL
 #endif /* CONFIG_PM */
 
 static struct platform_driver sdhci_pltfm_driver = {
@@ -1282,8 +1282,8 @@ static struct platform_driver sdhci_pltfm_driver = {
 	.probe = sdhci_pltfm_probe,
 	.remove = __devexit_p(sdhci_pltfm_remove),
 //	.shutdown = sdhci_pltfm_shutdown,
-	.suspend = sdhci_pltfm_suspend,
-	.resume = sdhci_pltfm_resume,
+	.suspend = sdhci_pltfm_kona_suspend,
+	.resume = sdhci_pltfm_kona_resume,
 };
 
 static int __init sdhci_drv_init(void)

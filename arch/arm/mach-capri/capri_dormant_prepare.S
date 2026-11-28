@@ -40,7 +40,7 @@ ENTRY(dormant_enter_prepare)
 	mov sp, r0
 
 	ldr	r3, =restore_and_return
-	bl	cpu_suspend	@ set-up to be ready to suspend
+	bl	__cpu_suspend	@ set-up to be ready to suspend
 
 	ldr	r3, =saved_virtual_sp
 #ifdef CONFIG_SMP
