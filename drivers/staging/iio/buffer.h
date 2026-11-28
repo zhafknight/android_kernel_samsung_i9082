@@ -91,6 +91,8 @@ struct iio_buffer {
  **/
 void iio_buffer_init(struct iio_buffer *buffer);
 
+void iio_buffer_deinit(struct iio_buffer *buffer);
+
 /**
  * __iio_update_buffer() - update common elements of buffers
  * @buffer:		buffer that is the event source
@@ -166,7 +168,6 @@ ssize_t iio_buffer_store_enable(struct device *dev,
 ssize_t iio_buffer_show_enable(struct device *dev,
 			       struct device_attribute *attr,
 			       char *buf);
-
 #define IIO_BUFFER_LENGTH_ATTR DEVICE_ATTR(length, S_IRUGO | S_IWUSR,	\
 					   iio_buffer_read_length,	\
 					   iio_buffer_write_length)

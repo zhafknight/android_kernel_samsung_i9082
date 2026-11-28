@@ -50,6 +50,7 @@ config USB_ARCH_HAS_OHCI
 	default y if PLAT_SPEAR
 	default y if ARCH_ISLAND
 	default y if ARCH_CAPRI
+	default y if ARCH_EXYNOS
 	# PPC:
 	default y if STB03xxx
 	default y if PPC_MPC52xx
