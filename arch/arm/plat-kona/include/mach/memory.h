@@ -15,6 +15,7 @@
 #ifndef __PLAT_KONA_MEMORY_H
 #define __PLAT_KONA_MEMORY_H
 
+#include <asm/sizes.h>
 #include <mach/io.h>
 
 /* APB5, APB9 and SRAM */

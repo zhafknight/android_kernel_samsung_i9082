@@ -2,6 +2,7 @@
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/types.h>
+#include <linux/mm.h>
 
 
 extern struct class *sec_class;

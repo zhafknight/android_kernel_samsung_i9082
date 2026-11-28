@@ -33,6 +33,7 @@
 #include <asm/exception.h>
 #include <asm/topology.h>
 #include <asm/mmu_context.h>
+#include <asm/idmap.h>
 #include <asm/pgtable.h>
 #include <asm/pgalloc.h>
 #include <asm/processor.h>
@@ -630,4 +631,9 @@ void smp_send_stop(void)
 int setup_profiling_timer(unsigned int multiplier)
 {
 	return -EINVAL;
+}
+
+void arch_trigger_all_cpu_backtrace(void)
+{
+	dump_stack();
 }

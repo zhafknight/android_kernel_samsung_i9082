@@ -16,6 +16,7 @@
  * Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
  */
 
+#include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/types.h>
 #include <linux/errno.h>
@@ -41,7 +42,7 @@
 #include "vchiq_kona_arm.h"
 #include "vchiq_bi.h"
 
-#include <linux/pm_qos_params.h>
+#include <linux/pm_qos.h>
 
 static int use_memcpy;
 module_param(use_memcpy, bool, S_IRUGO|S_IWUSR);
@@ -51,7 +52,7 @@ MODULE_PARM_DESC(use_memcpy,
 static DMA_MMAP_CFG_T    gVchiqDmaMmap;
 static struct completion gDmaDone;
 static struct mutex      g_dma_mutex;
-static struct pm_qos_request_list g_dma_qos_request;
+static struct pm_qos_request g_dma_qos_request;
 
 #define DMA_QOS_VAL 100
 

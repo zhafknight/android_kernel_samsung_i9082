@@ -79,7 +79,7 @@
 *  Mixer port node structure
 */
 struct amxr_port_node {
-	LLIST_NODE lnode;	/* List node - must be first */
+	AMXR_LLIST_NODE lnode;	/* List node - must be first */
 	AMXR_PORT_INFO info;	/* Port information */
 	AMXR_PORT_CB cb;	/* User callbacks */
 	void *privdata;		/* User supplied data for callbacks */
@@ -96,7 +96,7 @@ struct amxr_port_node {
 */
 struct amxr_port_head {
 	struct mutex mutex;	/* Protect list */
-	LLIST_NODE list;	/* List head */
+	AMXR_LLIST_NODE list;	/* List head */
 	int total;		/* Total number of ports */
 };
 
@@ -118,7 +118,7 @@ struct amxr_cnxdstl_t {
 *  contains one source port and at least one destination port.
 */
 struct amxr_cnxlist_node {
-	LLIST_NODE lnode;	/* List head - must be first */
+	AMXR_LLIST_NODE lnode;	/* List head - must be first */
 	struct amxr_port_node *srcportp;	/* Source port */
 	struct amxr_cnxdstl_t *dstlp;	/* Ptr to destination port list */
 	int cnxs;		/* Number of connected dst ports */
@@ -135,8 +135,8 @@ struct amxr_cnxlist_node {
 */
 struct amxr_cnxlist_head {
 	struct mutex mutex;	/* Protect cnx list and connection related data */
-	LLIST_NODE list;	/* List head for active connections */
-	LLIST_NODE disabled_list;	/* List head for disabled connections */
+	AMXR_LLIST_NODE list;	/* List head for active connections */
+	AMXR_LLIST_NODE disabled_list;	/* List head for disabled connections */
 	int total;		/* Total number of connections */
 	int disabled_total;	/* Total number of disabled connections */
 };
@@ -145,7 +145,7 @@ struct amxr_cnxlist_head {
 *  Client state list node
 */
 struct amxr_client_node {
-	LLIST_NODE lnode;	/* List node - must be first */
+	AMXR_LLIST_NODE lnode;	/* List node - must be first */
 };
 
 /* Procfs file name */
@@ -228,7 +228,7 @@ static int amxr_save_disabled_cnx_unsafe(struct amxr_port_node *srcportp,
 					 struct amxr_cnxdstl_t *dstl_itemp,
 					 AMXR_CONNECT_DESC desc);
 static void amxr_del_dstport_unsafe(struct amxr_cnxlist_node *cnxlp, int i,
-				    LLIST_NODE *listp, int *count, int free);
+				    AMXR_LLIST_NODE *listp, int *count, int free);
 static void amxr_info_from_cnxl(AMXR_PORT_CNXINFO ** cnxinfopp,
 				struct amxr_cnxlist_node *cnxlp,
 				struct amxr_port_node *dstportp, int active);
@@ -2727,7 +2727,7 @@ static void amxr_del_dstport_unsafe(struct amxr_cnxlist_node *cnxlp,
 				       /**< (i)  Ptr to a cnx list node */
 				    int i,
 				       /**< (i)  Dst port index in list */
-				    LLIST_NODE *listp,
+				    AMXR_LLIST_NODE *listp,
 				       /**< (io) Ptr to list head */
 				    int *count,
 				       /**< (o)  Ptr to list's total count */

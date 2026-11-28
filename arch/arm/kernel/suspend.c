@@ -5,6 +5,7 @@
 #include <asm/memory.h>
 #include <asm/suspend.h>
 #include <asm/tlbflush.h>
+#include <asm/idmap.h>
 
 static pgd_t *suspend_pgd;
 

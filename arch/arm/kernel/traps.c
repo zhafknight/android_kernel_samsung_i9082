@@ -819,3 +819,10 @@ void __init early_trap_init(void)
 	flush_icache_range(vectors, vectors + PAGE_SIZE);
 	modify_domain(DOMAIN_USER, DOMAIN_CLIENT);
 }
+
+#if defined(CONFIG_SEC_DEBUG)
+void cp_abort(void)
+{
+	panic("CP Crash");
+}
+#endif

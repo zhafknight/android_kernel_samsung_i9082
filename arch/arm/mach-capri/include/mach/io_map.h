@@ -27,6 +27,7 @@
 #define __IO_MAP_H
 
 #include <asm/memory.h>
+#include <mach/memory.h>
 #include <mach/rdb/brcm_rdb_sysmap.h>
 #include <mach/rdb/brcm_rdb_ehci.h>
 

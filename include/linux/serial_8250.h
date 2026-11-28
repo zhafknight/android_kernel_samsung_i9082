@@ -38,7 +38,7 @@ struct plat_serial8250_port {
 	int		(*handle_irq)(struct uart_port *);
 	void		(*pm)(struct uart_port *, unsigned int state,
 			      unsigned old);
-	const unsigned char * clk_name;
+	const unsigned char *clk_name;
 };
 
 /*
@@ -68,7 +68,7 @@ enum {
  */
 struct uart_port;
 
-int serial8250_register_port(struct uart_port *, const unsigned char * clk_name);
+int serial8250_register_port(struct uart_port *);
 void serial8250_unregister_port(int line);
 void serial8250_suspend_port(int line);
 void serial8250_resume_port(int line);

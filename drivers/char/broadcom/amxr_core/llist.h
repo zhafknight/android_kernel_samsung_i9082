@@ -19,8 +19,8 @@
 *  @brief   Definitions for linked lists
 *
 ****************************************************************************/
-#if !defined( LLIST_H )
-#define LLIST_H
+#if !defined( AMXR_LLIST_H )
+#define AMXR_LLIST_H
 
 /* ---- Include Files ---------------------------------------------------- */
 /**
@@ -40,14 +40,14 @@
  * be declared as the first item within a parent structure if
  * LLIST_NODE_FIRST_IN_CONTAINER is enabled.
  */
-typedef struct llist_node {
-	struct llist_node *next;	/* Pointer to next node */
-} LLIST_NODE;
+typedef struct amxr_llist_node {
+	struct amxr_llist_node *next;	/* Pointer to next node */
+} AMXR_LLIST_NODE;
 
 /* Helper macro to iterate through the nodes of a linked list.
  *
- * @param nodep   Pointer to the list node of type (LLIST_NODE *)
- * @param headp   Pointer to the head of the list of type (LLIST_NODE *)
+ * @param nodep   Pointer to the list node of type (AMXR_LLIST_NODE *)
+ * @param headp   Pointer to the head of the list of type (AMXR_LLIST_NODE *)
  */
 #define llist_foreach_node( nodep, headp ) \
    for ( nodep = (headp)->next; nodep != NULL; nodep = (nodep)->next )
@@ -136,7 +136,7 @@ typedef struct llist_node {
 *
 *  @return  Nothing
 */
-static inline void llist_head_init(LLIST_NODE *headp)
+static inline void llist_head_init(AMXR_LLIST_NODE *headp)
 {
 	headp->next = NULL;
 }
@@ -147,9 +147,9 @@ static inline void llist_head_init(LLIST_NODE *headp)
 *
 *  @return  Nothing
 */
-static inline void llist_add_tail(LLIST_NODE *itemp, LLIST_NODE *headp)
+static inline void llist_add_tail(AMXR_LLIST_NODE *itemp, AMXR_LLIST_NODE *headp)
 {
-	LLIST_NODE *lnodep;
+	AMXR_LLIST_NODE *lnodep;
 
 	itemp->next = NULL;
 
@@ -168,7 +168,7 @@ static inline void llist_add_tail(LLIST_NODE *itemp, LLIST_NODE *headp)
 *
 *  @return  Nothing
 */
-static inline void llist_add_head(LLIST_NODE *itemp, LLIST_NODE *headp)
+static inline void llist_add_head(AMXR_LLIST_NODE *itemp, AMXR_LLIST_NODE *headp)
 {
 	itemp->next = headp->next;
 	headp->next = itemp;
@@ -180,9 +180,9 @@ static inline void llist_add_head(LLIST_NODE *itemp, LLIST_NODE *headp)
 *
 *  @return  1 if node deleted, otherwise 0 if node is not part of list
 */
-static inline int llist_del(const LLIST_NODE *itemp, LLIST_NODE *headp)
+static inline int llist_del(const AMXR_LLIST_NODE *itemp, AMXR_LLIST_NODE *headp)
 {
-	LLIST_NODE *lnodep;
+	AMXR_LLIST_NODE *lnodep;
 
 	/* Find the node previous to the one to delete, and delete the node */
 	for (lnodep = headp; lnodep != NULL; lnodep = lnodep->next) {
@@ -200,8 +200,8 @@ static inline int llist_del(const LLIST_NODE *itemp, LLIST_NODE *headp)
 *
 *  @return  Nothing
 */
-static inline void llist_add(LLIST_NODE *itemp,	/*<< (i) New item to add to list */
-			     LLIST_NODE *lnodep	/*<< (i) Add item after this node. */
+static inline void amxr_llist_add(AMXR_LLIST_NODE *itemp,	/*<< (i) New item to add to list */
+			     AMXR_LLIST_NODE *lnodep	/*<< (i) Add item after this node. */
     )
 {
 	itemp->next = lnodep->next;

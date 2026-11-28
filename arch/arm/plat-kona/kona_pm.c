@@ -88,7 +88,7 @@ volatile int pre_pe_count;
 volatile int post_pe_count;
 
 __weak int kona_mach_enter_idle_state(struct cpuidle_device *dev,
-				      struct cpuidle_state *state)
+				      struct cpuidle_driver *drv, int index)
 {
 	ktime_t t1 = {.tv64 = 0, },
 		t2 = {.tv64 = 0, };
@@ -98,12 +98,12 @@ __weak int kona_mach_enter_idle_state(struct cpuidle_device *dev,
 	s64 diff;
 	int ret;
 	int mach_ret = -1;
+	struct cpuidle_state *state = &drv->states[index];
 	struct kona_idle_state *kona_state = cpuidle_get_statedata(state);
 #ifdef CONFIG_HAS_WAKELOCK
 	/*Enter simple WFI (safe state) if idle wake lock is active*/
-	BUG_ON(!dev->safe_state);
 	if (has_wake_lock(WAKE_LOCK_IDLE))
-		kona_state = cpuidle_get_statedata(dev->safe_state);
+		kona_state = cpuidle_get_statedata(&drv->states[drv->safe_state_index]);
 #endif
 	BUG_ON(kona_state == NULL);
 
@@ -266,6 +266,25 @@ int __init kona_pm_init()
 	num_states = kona_mach_get_idle_states(&idle_states);
 	BUG_ON(num_states > CPUIDLE_STATE_MAX ||
 	       num_states <= 0 || idle_states == NULL);
+	for (i = 0; i < num_states; i++) {
+		state = &kona_idle_driver.states[i];
+
+		cpuidle_set_statedata(state, &idle_states[i]);
+		state->exit_latency = idle_states[i].latency;
+		state->target_residency =
+		    idle_states[i].target_residency;
+		state->flags = idle_states[i].flags;
+		state->enter = kona_mach_enter_idle_state;
+		if (i == 0)
+			kona_idle_driver.safe_state_index = i;
+		strncpy(state->name, idle_states[i].name,
+			CPUIDLE_NAME_LEN - 1);
+		state->name[CPUIDLE_NAME_LEN - 1] = 0;
+		strncpy(state->desc, idle_states[i].desc,
+			CPUIDLE_DESC_LEN - 1);
+		state->desc[CPUIDLE_DESC_LEN - 1] = 0;
+	}
+	kona_idle_driver.state_count = num_states;
 	cpuidle_register_driver(&kona_idle_driver);
 
 	for_each_possible_cpu(cpu) {
@@ -274,27 +293,9 @@ int __init kona_pm_init()
 
 		dev->cpu = cpu;
 
-		for (i = 0; i < num_states; i++) {
-			state = &dev->states[i];
-
-			cpuidle_set_statedata(state, &idle_states[i]);
-			state->exit_latency = idle_states[i].latency;
-			state->target_residency =
-			    idle_states[i].target_residency;
-			state->flags = idle_states[i].flags;
-			state->enter = kona_mach_enter_idle_state;
-			if (i == 0)
-				dev->safe_state = state;
-			strncpy(state->name, idle_states[i].name,
-				CPUIDLE_NAME_LEN - 1);
-			state->name[CPUIDLE_NAME_LEN - 1] = 0;
-			strncpy(state->desc, idle_states[i].desc,
-				CPUIDLE_DESC_LEN - 1);
-			state->desc[CPUIDLE_DESC_LEN - 1] = 0;
-		}
 		def_suspend_state = &idle_states[num_states - 1];
 
-		dev->state_count = i;
+		dev->state_count = num_states;
 
 		if (cpuidle_register_device(dev)) {
 			printk(KERN_ERR "%s: CPUidle register device failed\n",

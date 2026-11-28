@@ -14,6 +14,7 @@
  *****************************************************************************/
 
 
+#include <linux/module.h>
 #include <linux/kernel.h>
 #include <linux/err.h>
 #ifdef CONFIG_KONA_OTP

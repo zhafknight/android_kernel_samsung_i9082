@@ -1165,7 +1165,7 @@ static int sdhci_pltfm_kona_suspend(struct platform_device *pdev, pm_message_t s
 		host->mmc->pm_flags |= host->mmc->pm_caps;
 		printk(KERN_DEBUG "%s: pm_flags=0x%08x\n",
 			__FUNCTION__, host->mmc->pm_flags);
-		sdhci_suspend_host(host, state);
+		sdhci_suspend_host(host);
 	}
 #if 0
 	if (dev->devtype == SDIO_DEV_TYPE_SDMMC && dev->cd_gpio >= 0)

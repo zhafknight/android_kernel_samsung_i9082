@@ -15,6 +15,8 @@
 * license other than the GPL, without Broadcom's express prior written
 * consent.
 ***********************************************************************/
+#include <linux/module.h>
+#include <mach/memory.h>
 #include <linux/kernel.h>
 #include <linux/err.h>
 #include <linux/platform_device.h>

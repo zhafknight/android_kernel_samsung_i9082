@@ -274,6 +274,13 @@ struct sdhci_ops {
 	void	(*platform_reset_exit)(struct sdhci_host *host, u8 mask);
 	int	(*set_uhs_signaling)(struct sdhci_host *host, unsigned int uhs);
 	void	(*hw_reset)(struct sdhci_host *host);
+	unsigned long	(*get_max_clk)(struct sdhci_host *host);
+	int	(*clk_enable)(struct sdhci_host *host, int enable);
+	int	(*set_signalling)(struct sdhci_host *host, int sig_vol);
+	int	(*platform_set)(struct sdhci_host *host, int enable, int lazy);
+	int	(*set_regulator)(struct sdhci_host *host, int power_state);
+	int	(*platform_set_timeout)(struct sdhci_host *host, unsigned int timeout);
+	int	(*platform_get_timeout)(struct sdhci_host *host, bool def_val, unsigned int *timeout);
 };
 
 #ifdef CONFIG_MMC_SDHCI_IO_ACCESSORS
@@ -375,6 +382,8 @@ extern void sdhci_remove_host(struct sdhci_host *host, int dead);
 
 #ifdef CONFIG_PM
 extern int sdhci_suspend_host(struct sdhci_host *host);
+extern void sdhci_disable_irq_wakeups(struct sdhci_host *host);
+#define SDHCI_DATA_LVL_DAT0_MASK	0x00100000
 extern int sdhci_resume_host(struct sdhci_host *host);
 extern void sdhci_enable_irq_wakeups(struct sdhci_host *host);
 #endif

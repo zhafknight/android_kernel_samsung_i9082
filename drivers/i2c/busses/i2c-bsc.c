@@ -30,6 +30,7 @@
 #include <linux/i2c-kona.h>
 #include <linux/slab.h>
 #include <linux/err.h>
+#include <mach/cputime.h>
 #ifdef CONFIG_DEBUG_FS
 #include <linux/seq_file.h>
 #include <linux/debugfs.h>
