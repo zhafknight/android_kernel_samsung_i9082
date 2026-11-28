@@ -2096,7 +2096,7 @@ void sock_init_data(struct socket *sock, struct sock *sk)
 		sk->sk_uid	=	SOCK_INODE(sock)->i_uid;
 	} else {
 		sk->sk_wq	=	NULL;
-		sk->sk_uid	=	make_kuid(sock_net(sk)->user_ns, 0);
+		sk->sk_uid	=	0;
 	}
 
 	spin_lock_init(&sk->sk_dst_lock);

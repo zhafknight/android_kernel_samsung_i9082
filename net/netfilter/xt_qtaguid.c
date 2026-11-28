@@ -1471,7 +1471,9 @@ static void if_tag_stat_update(const char *ifname, uid_t uid,
 		 * {0, uid_tag} will also get updated.
 		 */
 		tag_stat_update(tag_stat_entry, direction, proto, bytes);
-		goto unlock;
+		spin_unlock_bh(&iface_entry->tag_stat_list_lock);
+		spin_unlock_bh(&iface_stat_list_lock);
+		return;
 	}
 
 	/* Loop over tag list under this interface for {0,uid_tag} */
@@ -2500,7 +2502,7 @@ int qtaguid_untag(struct socket *el_socket, bool kernel)
 			     "User space forgot to open /dev/xt_qtaguid? "
 			     "pid=%u tgid=%u sk_pid=%u, uid=%u\n", __func__,
 			     current->pid, current->tgid, sock_tag_entry->pid,
-			     from_kuid(&init_user_ns, current_fsuid()));
+			     current_fsuid());
 	/*
 	 * This check is needed because tagging from a process that
 	 * didn’t open /dev/xt_qtaguid still adds the sock_tag_entry

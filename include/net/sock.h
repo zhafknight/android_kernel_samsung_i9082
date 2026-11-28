@@ -864,6 +864,7 @@ struct proto {
 	void			(*rehash)(struct sock *sk);
 	int			(*get_port)(struct sock *sk, unsigned short snum);
 	void			(*clear_sk)(struct sock *sk, int size);
+	int			(*diag_destroy)(struct sock *sk, int err);
 
 	/* Keeping track of sockets in use */
 #ifdef CONFIG_PROC_FS
